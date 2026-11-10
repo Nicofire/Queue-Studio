@@ -64,6 +64,7 @@ test('generation API statistics measure saved images and reset independently of 
     await call('queue/add', { items });
     const started = await call('start', {});
     expect(started.statistics?.averageSecondsPerImage).toBeNull();
+    expect(started.statistics?.runElapsedSeconds).toBeGreaterThanOrEqual(0);
     await expect.poll(() => imageRequests.length).toBe(1);
     await call('pause', {});
     const image =
@@ -77,8 +78,14 @@ test('generation API statistics measure saved images and reset independently of 
     expect(paused.statistics?.averageSecondsPerImage).toBeGreaterThan(0);
     expect(paused.statistics?.estimatedRemainingSeconds).toBeGreaterThan(0);
     expect(paused.statistics?.activeJobSeconds).toBeNull();
+    expect(paused.statistics?.runElapsedSeconds).toBeGreaterThan(
+      started.statistics!.runElapsedSeconds!
+    );
     const resumed = await call('start', {});
     expect(resumed.statistics?.generatedImages).toBe(2);
+    expect(resumed.statistics?.runElapsedSeconds).toBeGreaterThanOrEqual(
+      paused.statistics!.runElapsedSeconds!
+    );
     await expect.poll(() => imageRequests.length).toBe(2);
     imageRequests[1]
       .writeHead(503, { 'Content-Type': 'application/json' })
@@ -92,10 +99,17 @@ test('generation API statistics measure saved images and reset independently of 
       averageSecondsPerImage: paused.statistics?.averageSecondsPerImage,
       estimatedRemainingSeconds: 0,
     });
+    expect(completed.statistics?.runElapsedSeconds).toBeGreaterThan(
+      paused.statistics!.runElapsedSeconds!
+    );
+    expect((await call('status')).statistics?.runElapsedSeconds).toBe(
+      completed.statistics?.runElapsedSeconds
+    );
     const files = await readdir(path.join(projectRoot, 'output'), { recursive: true });
     expect(files.filter((file) => file.endsWith('.png'))).toHaveLength(2);
     const cleared = await call('queue/clear', {});
     expect(cleared.statistics).toMatchObject({
+      runElapsedSeconds: null,
       generatedImages: 0,
       averageSecondsPerImage: null,
       estimatedRemainingSeconds: null,
@@ -109,6 +123,10 @@ test('generation API statistics measure saved images and reset independently of 
       activeJobSeconds: null,
       estimatedRemainingSeconds: null,
     });
+    expect(aborted.statistics?.runElapsedSeconds).toBeGreaterThan(0);
+    expect((await call('status')).statistics?.runElapsedSeconds).toBe(
+      aborted.statistics?.runElapsedSeconds
+    );
   } finally {
     await fetch(`${queueUrl}/api/generation/abort`, { method: 'POST' }).catch(() => {});
     for (const response of imageRequests) response.destroy();

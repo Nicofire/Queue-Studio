@@ -2,6 +2,37 @@ import { expect, test } from '@playwright/test';
 import { GenerationStatistics } from '../src/features/generation/generationStatistics';
 
 test.describe('generation statistics', () => {
+  test('tracks run elapsed time including pauses and freezes when finished', () => {
+    const statistics = new GenerationStatistics();
+    expect(statistics.snapshot(1, 'idle', 0).runElapsedSeconds).toBeNull();
+    statistics.startRun(1000);
+    expect(statistics.snapshot(1, 'running', 1000).runElapsedSeconds).toBe(0);
+    statistics.startJob(1000);
+    statistics.finishJob(1, 11000);
+    expect(statistics.snapshot(1, 'running', 16000).runElapsedSeconds).toBe(15);
+    expect(statistics.snapshot(1, 'paused', 61000).runElapsedSeconds).toBe(60);
+    statistics.startJob(61000);
+    statistics.finishJob(1, 71000);
+    statistics.finishRun(71000);
+    expect(statistics.snapshot(0, 'completed', 100000).runElapsedSeconds).toBe(70);
+    statistics.finishRun(120000);
+    expect(statistics.snapshot(0, 'completed', 130000).runElapsedSeconds).toBe(70);
+    statistics.reset();
+    expect(statistics.snapshot(1, 'idle', 140000).runElapsedSeconds).toBeNull();
+    statistics.startRun(150000);
+    expect(statistics.snapshot(1, 'running', 151000).runElapsedSeconds).toBe(1);
+  });
+
+  test('preserves run elapsed time after aborting an active job', () => {
+    const statistics = new GenerationStatistics();
+    statistics.startRun(0);
+    statistics.startJob(0);
+    statistics.cancelJob();
+    statistics.finishRun(5000);
+    statistics.finishJob(1, 10000);
+    expect(statistics.snapshot(0, 'aborted', 20000).runElapsedSeconds).toBe(5);
+  });
+
   test('needs a successful sample before estimating', () => {
     const statistics = new GenerationStatistics();
     statistics.startJob(0);

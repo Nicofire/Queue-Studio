@@ -175,7 +175,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByText('Queue server online')).toBeVisible();
 });
 
-test('queue statistics show image timings and an estimated remaining duration', async ({
+test('queue statistics show elapsed time, image timings and an estimated remaining duration', async ({
   page,
 }, testInfo) => {
   await page.clock.install();
@@ -191,6 +191,7 @@ test('queue statistics show image timings and an estimated remaining duration', 
     runTotal: 17,
     lastError: null,
     statistics: {
+      runElapsedSeconds: 3,
       generatedImages: 0,
       averageSecondsPerImage: null,
       lastSecondsPerImage: null,
@@ -202,10 +203,16 @@ test('queue statistics show image timings and an estimated remaining duration', 
   await page.clock.fastForward(1600);
   await page.getByRole('button', { name: 'Queue', exact: true }).click();
   const metrics = page.locator('.queue-statistics');
+  const elapsed = metrics
+    .locator('div')
+    .filter({ has: page.getByText('Elapsed time', { exact: true }) })
+    .locator('dd');
+  await expect(elapsed).toHaveText('3s');
   await expect(metrics.getByText('Not measured', { exact: true })).toHaveCount(2);
   await expect(metrics.getByText('After first image', { exact: true })).toBeVisible();
   snapshot.runCompleted = 6;
   snapshot.statistics = {
+    runElapsedSeconds: 80,
     generatedImages: 6,
     averageSecondsPerImage: 12.5,
     lastSecondsPerImage: 14,
@@ -213,6 +220,7 @@ test('queue statistics show image timings and an estimated remaining duration', 
     estimatedRemainingSeconds: 125,
   };
   await page.clock.fastForward(1600);
+  await expect(elapsed).toHaveText('1m 20s');
   await expect(metrics.getByText('12.5 s', { exact: true })).toBeVisible();
   await expect(metrics.getByText('14.0 s', { exact: true })).toBeVisible();
   await expect(metrics.getByText('~ 2m 5s', { exact: true })).toBeVisible();
@@ -223,17 +231,43 @@ test('queue statistics show image timings and an estimated remaining duration', 
     path: testInfo.outputPath('queue-statistics.png'),
     animations: 'disabled',
   });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(elapsed).toBeVisible();
+  expect(
+    await metrics.evaluate((element) =>
+      [...element.querySelectorAll('dt, dd')].every(
+        (metric) => metric.scrollWidth <= metric.clientWidth
+      )
+    )
+  ).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true
+  );
+  await page.screenshot({
+    path: testInfo.outputPath('queue-statistics-mobile.png'),
+    animations: 'disabled',
+  });
   snapshot.status = 'paused';
   snapshot.activeJobLabel = null;
   snapshot.statistics.activeJobSeconds = null;
+  snapshot.statistics.runElapsedSeconds = 140;
   await page.clock.fastForward(60000);
+  await expect(elapsed).toHaveText('2m 20s');
   await expect(metrics.getByText('Remaining work (paused)', { exact: true })).toBeVisible();
   await expect(metrics.getByText('~ 2m 5s', { exact: true })).toBeVisible();
   snapshot.status = 'completed';
   snapshot.queueLength = 0;
   snapshot.statistics.estimatedRemainingSeconds = 0;
+  snapshot.statistics.runElapsedSeconds = 200;
   await page.clock.fastForward(1600);
+  await expect(elapsed).toHaveText('3m 20s');
+  await page.clock.fastForward(60000);
+  await expect(elapsed).toHaveText('3m 20s');
   await expect(metrics.getByText('0s', { exact: true })).toBeVisible();
+  snapshot.status = 'idle';
+  snapshot.statistics.runElapsedSeconds = null;
+  await page.clock.fastForward(1600);
+  await expect(elapsed).toHaveText('Not started');
 });
 
 for (const theme of ['light', 'dark'] as const) {
@@ -504,6 +538,7 @@ test('documentation screenshots', async ({ page }, testInfo) => {
     runTotal: 8,
     lastError: null,
     statistics: {
+      runElapsedSeconds: 41.5,
       generatedImages: 3,
       averageSecondsPerImage: 12.5,
       lastSecondsPerImage: 11.8,

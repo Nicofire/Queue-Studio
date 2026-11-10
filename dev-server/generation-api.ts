@@ -403,6 +403,7 @@ async function processQueue(projectRoot: string) {
       const nextItem = queueItems.shift();
       if (!nextItem) {
         queueStatus = 'completed';
+        generationStatistics.finishRun();
         activeJobLabel = null;
         break;
       }
@@ -595,6 +596,7 @@ async function handleStart(req: IncomingMessage, res: ServerResponse, projectRoo
   runCompleted = 0;
   lastError = null;
   generationStatistics.reset();
+  generationStatistics.startRun();
   void processQueue(projectRoot);
 
   sendJson(res, 200, buildStatusPayload());
@@ -639,6 +641,7 @@ async function handleAbort(req: IncomingMessage, res: ServerResponse) {
   runCompleted = 0;
   lastError = 'Aborted by user.';
   generationStatistics.cancelJob();
+  generationStatistics.finishRun();
 
   activeRequestController?.abort();
   activeRequestController = null;

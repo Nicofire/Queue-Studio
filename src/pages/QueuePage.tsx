@@ -77,6 +77,14 @@ export function QueuePage({
       </div>
       <dl className="queue-statistics" aria-label="Run statistics">
         <div>
+          <dt>Elapsed time</dt>
+          <dd>
+            {statistics.runElapsedSeconds == null
+              ? 'Not started'
+              : formatGenerationDuration(statistics.runElapsedSeconds)}
+          </dd>
+        </div>
+        <div>
           <dt>Generated images</dt>
           <dd>{statistics.generatedImages.toLocaleString()}</dd>
         </div>

@@ -1,4 +1,5 @@
 export type GenerationStatisticsSnapshot = {
+  runElapsedSeconds: number | null;
   generatedImages: number;
   averageSecondsPerImage: number | null;
   lastSecondsPerImage: number | null;
@@ -7,6 +8,7 @@ export type GenerationStatisticsSnapshot = {
 };
 
 export const EMPTY_GENERATION_STATISTICS: GenerationStatisticsSnapshot = {
+  runElapsedSeconds: null,
   generatedImages: 0,
   averageSecondsPerImage: null,
   lastSecondsPerImage: null,
@@ -30,6 +32,8 @@ export class GenerationStatistics {
   private totalJobMs = 0;
   private lastSecondsPerImage: number | null = null;
   private startedAt: number | null = null;
+  private runStartedAt: number | null = null;
+  private runFinishedAt: number | null = null;
 
   reset() {
     this.generatedImages = 0;
@@ -37,6 +41,19 @@ export class GenerationStatistics {
     this.totalJobMs = 0;
     this.lastSecondsPerImage = null;
     this.startedAt = null;
+    this.runStartedAt = null;
+    this.runFinishedAt = null;
+  }
+
+  startRun(now = performance.now()) {
+    this.runStartedAt = now;
+    this.runFinishedAt = null;
+  }
+
+  finishRun(now = performance.now()) {
+    if (this.runStartedAt !== null && this.runFinishedAt === null) {
+      this.runFinishedAt = now;
+    }
   }
 
   startJob(now = performance.now()) {
@@ -71,6 +88,10 @@ export class GenerationStatistics {
       remaining = (queueLength * averageJobMs + activeRemainingMs) / 1000;
     }
     return {
+      runElapsedSeconds:
+        this.runStartedAt === null
+          ? null
+          : Math.max(0, (this.runFinishedAt ?? now) - this.runStartedAt) / 1000,
       generatedImages: this.generatedImages,
       averageSecondsPerImage:
         this.generatedImages > 0 ? this.totalJobMs / this.generatedImages / 1000 : null,
